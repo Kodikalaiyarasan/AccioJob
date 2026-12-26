@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: tomato-live-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BATCHING_ENABLED
+        value: "true"
+      - key: SURGE_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RIDER_OFFLINE_SECONDS
+        value: "60"
+      - key: DISPATCH_OFFER_TIMEOUT_SECONDS
+        value: "30"
+

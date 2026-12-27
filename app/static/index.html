@@ -95,10 +95,12 @@
     display: flex; align-items: center; justify-content: space-between;
   }
   .card-head h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; }
-  .legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+  .legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); flex-wrap: wrap; align-items: center; }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
   .swatch { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .swatch.square { border-radius: 2px; }
 
+  .map-wrap { position: relative; }
   #cityMap {
     width: 100%; height: 420px; display: block;
     background:
@@ -106,6 +108,59 @@
       linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px),
       radial-gradient(circle at 50% 50%, #151b26 0%, #0d1017 100%);
     background-size: 36px 36px, 36px 36px, 100% 100%;
+  }
+  .map-marker { cursor: pointer; }
+  .map-marker:hover .map-node { opacity: 1 !important; stroke: #ffffff !important; stroke-width: 2.2 !important; }
+  .map-node { cursor: pointer; transition: opacity 0.12s ease, stroke-width 0.12s ease; }
+  .map-node:hover { opacity: 1 !important; stroke: #ffffff !important; stroke-width: 2.2 !important; }
+  .map-line { cursor: pointer; transition: stroke-opacity 0.12s ease, stroke-width 0.12s ease; }
+  .map-line:hover { stroke-width: 3 !important; }
+  .map-tooltip {
+    position: absolute; pointer-events: none; z-index: 10;
+    min-width: 190px; max-width: 270px;
+    background: rgba(15, 19, 28, 0.96);
+    border: 1px solid #33405c;
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
+    opacity: 0; transform: translateY(4px);
+    transition: opacity 0.1s ease, transform 0.1s ease;
+  }
+  .map-tooltip.visible { opacity: 1; transform: translateY(0); }
+  .map-tooltip .tt-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-weight: 700; font-size: 12px; margin-bottom: 5px;
+    padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .map-tooltip .tt-type {
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .map-tooltip .tt-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .map-tooltip .tt-dot.square { border-radius: 2px; }
+  .map-tooltip .tt-pill {
+    font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: rgba(255,255,255,0.08); color: #cbd5e1; letter-spacing: 0.03em;
+  }
+  .map-tooltip .tt-row {
+    display: flex; justify-content: space-between; gap: 10px; font-size: 11px;
+  }
+  .map-tooltip .tt-row span:first-child { color: var(--muted); }
+  .map-tooltip .tt-row span:last-child {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    text-align: right; color: var(--text);
+  }
+  .map-tooltip .tt-hint {
+    margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(255,255,255,0.08);
+    font-size: 10px; color: var(--muted);
+  }
+  .map-hint {
+    position: absolute; bottom: 8px; left: 12px;
+    font-size: 10.5px; color: rgba(139,149,171,0.75);
+    pointer-events: none;
   }
 
   .feed { max-height: 420px; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -190,14 +245,18 @@
       <div class="card-head">
         <h2>Live City Dispatch Radar</h2>
         <div class="legend">
-          <span><i class="swatch" style="background:#ff4d42"></i>Restaurant</span>
+          <span><i class="swatch square" style="background:#ff4d42"></i>Restaurant</span>
           <span><i class="swatch" style="background:#22c55e"></i>Rider (Online)</span>
           <span><i class="swatch" style="background:#a78bfa"></i>Rider (Batched)</span>
           <span><i class="swatch" style="background:#64748b"></i>Offline (&gt;60s)</span>
           <span><i class="swatch" style="background:#f59e0b"></i>Dropoff</span>
         </div>
       </div>
-      <svg id="cityMap" viewBox="0 0 900 420" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="map-wrap" id="mapWrap">
+        <svg id="cityMap" viewBox="0 0 900 420" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="map-hint">Hover any dot or route to inspect · Click an order to load in AI Support</div>
+        <div class="map-tooltip" id="mapTooltip" role="tooltip"></div>
+      </div>
     </div>
 
     <div class="card">
@@ -285,49 +344,196 @@ function computeBounds() {
   return { minLat: minLat - mLat, maxLat: maxLat + mLat, minLng: minLng - mLng, maxLng: maxLng + mLng };
 }
 
+function esc(val) {
+  return String(val ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function fmtEta(sec) {
+  if (sec == null) return "—";
+  const s = Math.max(0, Math.round(Number(sec)));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60), rem = s % 60;
+  return rem ? `${m}m ${rem}s` : `${m}m`;
+}
+
+function ttRow(label, value) {
+  return `<div class="tt-row"><span>${esc(label)}</span><span>${esc(value)}</span></div>`;
+}
+
+const mapTooltipEl = document.getElementById("mapTooltip");
+const mapWrapEl = document.getElementById("mapWrap");
+const tooltipMap = new Map();
+let activeTipKey = null;
+
+function positionTooltip(clientX, clientY) {
+  const rect = mapWrapEl.getBoundingClientRect();
+  const relX = clientX - rect.left;
+  const relY = clientY - rect.top;
+  const ttW = mapTooltipEl.offsetWidth || 220;
+  const ttH = mapTooltipEl.offsetHeight || 110;
+  const gap = 14;
+  let left = relX + gap;
+  let top = relY + gap;
+  if (left + ttW > rect.width - 8) left = Math.max(8, relX - ttW - gap);
+  if (top + ttH > rect.height - 8) top = Math.max(8, relY - ttH - gap);
+  mapTooltipEl.style.left = `${left}px`;
+  mapTooltipEl.style.top = `${top}px`;
+}
+
+function showTooltip(key, e) {
+  const html = tooltipMap.get(key);
+  if (!html) return;
+  activeTipKey = key;
+  mapTooltipEl.innerHTML = html;
+  mapTooltipEl.classList.add("visible");
+  positionTooltip(e.clientX, e.clientY);
+}
+
+function hideTooltip() {
+  activeTipKey = null;
+  mapTooltipEl.classList.remove("visible");
+}
+
+function bindHover(node, key, html, onClick) {
+  tooltipMap.set(key, html);
+  node.addEventListener("mouseenter", e => showTooltip(key, e));
+  node.addEventListener("mousemove", e => {
+    if (activeTipKey === key) positionTooltip(e.clientX, e.clientY);
+  });
+  node.addEventListener("mouseleave", hideTooltip);
+  if (onClick) node.addEventListener("click", onClick);
+}
+
 function renderMap() {
   const svg = document.getElementById("cityMap");
   svg.innerHTML = "";
+  tooltipMap.clear();
   const b = computeBounds();
+
+  const activeByRestaurant = {};
+  state.orders.forEach(o => {
+    if (o.status !== "DELIVERED" && o.status !== "CANCELLED") {
+      activeByRestaurant[o.restaurant_id] = (activeByRestaurant[o.restaurant_id] || 0) + 1;
+    }
+  });
 
   // Surge halos
   state.surge.forEach(z => {
     if (z.surge_multiplier > 1.0) {
       const [x, y] = project(z.center.lat, z.center.lng, b);
-      el("circle", { cx: x, cy: y, r: 28 + z.surge_multiplier * 14, fill: "rgba(255,77,66,0.09)", stroke: "rgba(255,77,66,0.28)", "stroke-dasharray": "4 4" }, svg);
-      const t = el("text", { x: x, y: y - 34, fill: "#ff8c85", "font-size": "10", "text-anchor": "middle" }, svg);
+      const halo = el("circle", {
+        cx: x, cy: y, r: 28 + z.surge_multiplier * 14,
+        fill: "rgba(255,77,66,0.09)", stroke: "rgba(255,77,66,0.28)",
+        "stroke-dasharray": "4 4", style: "cursor:pointer"
+      }, svg);
+      const sHtml =
+        `<div class="tt-head"><span class="tt-type"><i class="tt-dot" style="background:#ff4d42"></i>Surge Zone</span><span class="tt-pill" style="color:#ff8c85">${esc(z.level)}</span></div>` +
+        ttRow("Zone", z.zone_id) +
+        ttRow("Multiplier", `${Number(z.surge_multiplier).toFixed(2)}x`) +
+        ttRow("Open orders", z.open_orders) +
+        ttRow("Available riders", z.available_riders) +
+        ttRow("Demand/Supply", `${z.demand_supply_ratio}x`);
+      bindHover(halo, `surge:${z.zone_id}`, sHtml);
+
+      const t = el("text", { x: x, y: y - 34, fill: "#ff8c85", "font-size": "10", "text-anchor": "middle", "pointer-events": "none" }, svg);
       t.textContent = `${z.surge_multiplier}x SURGE`;
     }
   });
 
-  // Active order route lines
+  // Active order route lines & dropoffs
   state.orders.slice(0, 40).forEach(o => {
     if (o.status === "DELIVERED" || o.status === "CANCELLED") return;
     const [px, py] = project(o.pickup_lat, o.pickup_lng, b);
     const [dx, dy] = project(o.dropoff_lat, o.dropoff_lng, b);
-    el("line", {
+    const isBatched = Boolean(o.batch_id);
+    const delayCode = state.delays[o.id] || "OK";
+    const orderHtml =
+      `<div class="tt-head"><span class="tt-type"><i class="tt-dot" style="background:${isBatched ? "#a78bfa" : "#f59e0b"}"></i>Order Dropoff</span><span class="tt-pill">${esc(o.status)}</span></div>` +
+      ttRow("Order ID", o.id) +
+      ttRow("Rider", o.assigned_rider_id || "Unassigned") +
+      ttRow("Total", `₹${Number(o.total).toFixed(0)}`) +
+      ttRow("ETA", fmtEta(o.eta_seconds)) +
+      ttRow("Surge", `${Number(o.surge_multiplier).toFixed(2)}x`) +
+      (isBatched ? ttRow("Batch", o.batch_id) : "") +
+      ttRow("Delay", delayCode) +
+      ttRow("Dropoff", `${Number(o.dropoff_lat).toFixed(4)}, ${Number(o.dropoff_lng).toFixed(4)}`) +
+      `<div class="tt-hint">Click to load in AI Support Inspector</div>`;
+    const selectOrder = () => {
+      document.getElementById("aiOrderId").value = o.id;
+      document.getElementById("aiOrderId").focus();
+    };
+
+    const line = el("line", {
+      class: "map-line",
       x1: px, y1: py, x2: dx, y2: dy,
-      stroke: o.batch_id ? "rgba(167,139,250,0.45)" : "rgba(245,158,11,0.25)",
-      "stroke-width": o.batch_id ? "2" : "1.2",
+      stroke: isBatched ? "rgba(167,139,250,0.45)" : "rgba(245,158,11,0.28)",
+      "stroke-width": isBatched ? "2" : "1.4",
       "stroke-dasharray": o.status === "PICKED_UP" ? "" : "4 4"
     }, svg);
-    el("circle", { cx: dx, cy: dy, r: 4, fill: "#f59e0b", opacity: "0.85" }, svg);
+    bindHover(line, `route:${o.id}`, orderHtml, selectOrder);
+
+    // Group with larger invisible hit target so hovering near the dot highlights it cleanly
+    const g = el("g", { class: "map-marker" }, svg);
+    el("circle", { cx: dx, cy: dy, r: 9, fill: "transparent" }, g);
+    el("circle", {
+      class: "map-node", cx: dx, cy: dy, r: 4.5,
+      fill: isBatched ? "#a78bfa" : "#f59e0b", stroke: "#0b0d12", "stroke-width": "1.2", opacity: "0.95"
+    }, g);
+    bindHover(g, `drop:${o.id}`, orderHtml, selectOrder);
   });
 
   // Restaurants
   state.restaurants.slice(0, 40).forEach(r => {
     const [x, y] = project(r.lat, r.lng, b);
-    el("rect", { x: x - 6, y: y - 6, width: 12, height: 12, rx: 3, fill: "#ff4d42", stroke: "#0b0d12", "stroke-width": "1.5" }, svg);
+    const rect = el("rect", {
+      class: "map-node", x: x - 6.5, y: y - 6.5, width: 13, height: 13, rx: 3,
+      fill: "#ff4d42", stroke: "#0b0d12", "stroke-width": "1.5"
+    }, svg);
+    const restHtml =
+      `<div class="tt-head"><span class="tt-type"><i class="tt-dot square" style="background:#ff4d42"></i>Restaurant</span><span class="tt-pill">PICKUP</span></div>` +
+      ttRow("Name", r.name || r.id) +
+      ttRow("ID", r.id) +
+      ttRow("Zone", r.zone_id || "—") +
+      ttRow("Active orders", activeByRestaurant[r.id] || 0) +
+      ttRow("Coords", `${Number(r.lat).toFixed(4)}, ${Number(r.lng).toFixed(4)}`);
+    bindHover(rect, `rest:${r.id}`, restHtml);
   });
 
   // Riders
   state.riders.slice(0, 120).forEach(r => {
     if (r.lat == null) return;
     const [x, y] = project(r.lat, r.lng, b);
-    const color = !r.online ? "#64748b" : (r.active_order_count >= 2 ? "#a78bfa" : "#22c55e");
-    if (r.online) el("circle", { cx: x, cy: y, r: 10 + r.active_order_count * 3, fill: color, opacity: "0.14" }, svg);
-    el("circle", { cx: x, cy: y, r: 5.5, fill: color, stroke: "#0b0d12", "stroke-width": "1.5" }, svg);
+    const isBatched = r.online && r.active_order_count >= 2;
+    const color = !r.online ? "#64748b" : (isBatched ? "#a78bfa" : "#22c55e");
+    const statusLabel = !r.online ? "OFFLINE" : (isBatched ? "BATCHED" : "ONLINE");
+    if (r.online) {
+      el("circle", { cx: x, cy: y, r: 10 + r.active_order_count * 3, fill: color, opacity: "0.14", "pointer-events": "none" }, svg);
+    }
+    const g = el("g", { class: "map-marker" }, svg);
+    el("circle", { cx: x, cy: y, r: 10, fill: "transparent" }, g);
+    el("circle", {
+      class: "map-node", cx: x, cy: y, r: 5.8,
+      fill: color, stroke: "#0b0d12", "stroke-width": "1.5"
+    }, g);
+    const age = r.age_seconds != null ? `${Number(r.age_seconds).toFixed(1)}s ago` : "—";
+    const riderHtml =
+      `<div class="tt-head"><span class="tt-type"><i class="tt-dot" style="background:${color}"></i>Rider</span><span class="tt-pill" style="color:${color}">${statusLabel}</span></div>` +
+      ttRow("Name", r.name || r.rider_id) +
+      ttRow("ID", r.rider_id) +
+      ttRow("Load / Cap", `${r.active_order_count ?? 0} / ${r.capacity ?? 2}`) +
+      ttRow("Speed", `${Number(r.speed_kmh || 0).toFixed(1)} km/h`) +
+      ttRow("Last ping", age) +
+      ttRow("Coords", `${Number(r.lat).toFixed(4)}, ${Number(r.lng).toFixed(4)}`);
+    bindHover(g, `rider:${r.rider_id}`, riderHtml);
   });
+
+  // Refresh tooltip content smoothly if a marker is currently hovered across auto-refresh
+  if (activeTipKey) {
+    if (tooltipMap.has(activeTipKey)) mapTooltipEl.innerHTML = tooltipMap.get(activeTipKey);
+    else hideTooltip();
+  }
 }
 
 function renderState(data) {

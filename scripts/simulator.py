@@ -9,8 +9,8 @@ Drives the REAL Tomato Live HTTP API end-to-end:
   6. Verifies ZERO double assignments & ZERO capacity overflows via GET /api/ops/metrics
 
 Usage:
-    python scripts/simulator.py --base-url http://127.0.0.1:8000 --orders 200 --riders 100
-    python scripts/simulator.py --base-url http://127.0.0.1:8000 --orders 300 --riders 100
+    python scripts/simulator.py --base-url http://127.0.0.1:6067 --orders 200 --riders 100
+    python scripts/simulator.py --base-url http://127.0.0.1:6067 --orders 300 --riders 100
 """
 
 from __future__ import annotations
@@ -254,7 +254,7 @@ async def run_simulation(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Tomato Live async load simulator")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--base-url", default="http://127.0.0.1:6067")
     parser.add_argument("--orders", type=int, default=200)
     parser.add_argument("--riders", type=int, default=100)
     parser.add_argument("--restaurants", type=int, default=10)

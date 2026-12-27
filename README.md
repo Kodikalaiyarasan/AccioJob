@@ -3,9 +3,9 @@
 > High-concurrency backend engineered for **50,000+ orders/day**: async priority-queue dispatch, zero double assignments, strict rider capacity enforcement, 30-second offer timeout cascades, real-time SSE & WebSocket tracking with dynamic ETA, HMAC-SHA256 payment webhooks, grounded tool-calling AI support, **plus** route batching, surge-aware assignment, and sliding-window rate limiting.
 
 ## Live Command Center & Docs
-- **Interactive Ops Command Center UI:** `http://localhost:8000/` (live SVG city radar, SSE event stream, invariant gauges, surge zones, AI support inspector)
-- **OpenAPI / Swagger UI:** `http://localhost:8000/docs`
-- **ReDoc:** `http://localhost:8000/redoc`
+- **Interactive Ops Command Center UI:** `http://localhost:6067/` (live SVG city radar, SSE event stream, invariant gauges, surge zones, AI support inspector)
+- **OpenAPI / Swagger UI:** `http://localhost:6067/docs`
+- **ReDoc:** `http://localhost:6067/redoc`
 - **Architecture & Walkthrough Deep Dive:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
 
 ---
@@ -67,7 +67,7 @@
 
 ```bash
 python -m pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --host 0.0.0.0 --port 6067 --reload
 ```
 
 ### Run Full Test Suite
@@ -77,7 +77,7 @@ pytest -v
 
 ### Run Load Simulator (200 or 300 orders, 100 moving riders)
 ```bash
-python scripts/simulator.py --base-url http://127.0.0.1:8000 --orders 300 --riders 100
+python scripts/simulator.py --base-url http://127.0.0.1:6067 --orders 300 --riders 100
 ```
 
 ### Verified Load Simulation Result (300 Orders, 100 Moving Riders)

@@ -31,7 +31,7 @@ def _env_float(name: str, default: float) -> float:
 class Settings:
     app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "Tomato Live"))
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development"))
-    port: int = field(default_factory=lambda: _env_int("PORT", 8000))
+    port: int = field(default_factory=lambda: _env_int("PORT", 6067))
 
     # Auth
     jwt_secret: str = field(

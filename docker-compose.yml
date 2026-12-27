@@ -3,13 +3,14 @@ services:
     build: .
     container_name: tomato-live-api
     ports:
-      - "8000:8000"
+      - "6067:6067"
     environment:
+      - PORT=6067
       - APP_ENV=production
       - ENABLE_EVAL_HOOKS=true
       - PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test
       - JWT_SECRET=${JWT_SECRET:-change-me-in-production-tomato-live}
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://redis:6068/0
       - DATABASE_PATH=/app/data/tomato_live.db
       - BATCHING_ENABLED=true
       - SURGE_ENABLED=true
@@ -23,9 +24,9 @@ services:
   redis:
     image: redis:7-alpine
     container_name: tomato-live-redis
-    command: redis-server --appendonly no --save ""
+    command: redis-server --port 6068 --appendonly no --save ""
     ports:
-      - "6379:6379"
+      - "6068:6068"
     restart: unless-stopped
 
 volumes:
